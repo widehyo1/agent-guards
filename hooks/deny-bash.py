@@ -1,0 +1,120 @@
+#!/usr/bin/python3 -I
+"""PreToolUse(Bash): 지적 장부(record-feedback)에서 재발한 실수의 명령 모양을 실행 전에 막는다.
+
+막을 때는 종료 코드 2로 끝내고 이유를 stderr에 쓴다(Claude에게 전달된다). 입력은 바꾸지 않는다.
+hook은 최상위 명령 문자열만 본다. 스크립트 파일 안에서 부르는 명령은 보지 못한다.
+
+규칙(장부 패턴 번호):
+  inplace      #15  sed -i, perl -i 같은 제자리 치환과, 쓰기 모드로 먼저 연 파일을 다시 읽는 python 한 줄
+  interactive  #17  스스로 끝나지 않는 대화형 명령(선택기 TUI, 끝나지 않는 tail)
+  pipemask     -    종료 코드가 의미 있는 명령(python·pytest·make·run-long 등)의 출력을 head·tail·cut·grep에 넘기되
+                    pipefail을 쓰지 않은 파이프. 앞 명령의 실패가 성공으로 기록된다(xr 가려진 실패)
+
+의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. 이유가 없으면 통과하지 않는다.
+"""
+import json
+import re
+import sys
+
+QUOTED = re.compile(r"'[^']*'|\"(?:\\.|[^\"\\])*\"")
+SEGMENT_SPLIT = re.compile(r"[;|&\n()]+")
+ENV_PREFIX = re.compile(r"^(?:\w+=\S*\s+)+")
+ALLOW = re.compile(r"#\s*guard-ok:(\w+)[ \t]+\S.{2,}")
+
+# 제자리 편집 옵션: 인자를 받지 않는 짧은 옵션 묶음 끝의 i (sed는 BSD의 -I 포함). -i.bak 꼴도 잡는다.
+SED_INPLACE = re.compile(r"(?:^|\s)(?:\S*/)?sed\s(?:.*\s)?(?:-[nEersuzal]*[iI]\S*|--in-place\S*)(?:\s|$)")
+PERL_INPLACE = re.compile(r"(?:^|\s)(?:\S*/)?perl\s(?:.*\s)?-[0aclnpsw]*i\S*(?:\s|$)")
+# open(p, "w").write(... open(p).read() ...): 쓰기 모드로 열면서 비워진 파일을 읽는다(발생 22).
+PY_CLOBBER = re.compile(r"open\(\s*([\w.\[\]]+)\s*,\s*[\"']w[\"']\s*\)\.write\([^\n]*open\(\s*\1\s*[,)]")
+
+INTERACTIVE = [
+    (re.compile(r"^(?:\S*/)?select-(?:claude|codex)-session(?!\s+index\b)(?:\s|$)"),
+     "select-*-session은 index 하위 명령 없이 실행하면 TUI가 열린다. `index`를 붙인다."),
+    (re.compile(r"^(?:\S*/)?just\s+(?:-g|--global-justfile)\s*(?:\d?>.*)?$"),
+     "recipe 없는 `just -g`는 fzf 선택기를 연다. `just -g <묶음> <recipe>`로 지정한다."),
+    (re.compile(r"^(?:\S*/)?just\s(?:.*\s)?--choose(?:\s|$)"),
+     "`just --choose`는 선택기를 연다(--chooser를 바꿔도 고른 recipe가 실제로 실행된다). recipe를 지정한다."),
+    (re.compile(r"^(?:\S*/)?xj\s*(?:\d?>.*)?$|^(?:\S*/)?xj\s+(?:tail|shell|default)(?:\s|$)"),
+     "`xj`(인자 없음)·`xj tail`·`xj shell`은 끝나지 않는다. `xj log <id> [줄 수]`나 `xj sql '<쿼리>'`를 쓴다."),
+    (re.compile(r"^(?:\S*/)?fzf(?!.*\s(?:-f|--filter|--version|--help)[\s=]|.*\s(?:-f|--filter|--version|--help)$)(?:\s|$)"),
+     "fzf는 사람의 선택을 기다린다. 비대화형으로 거르려면 `fzf --filter <질의>`를 쓴다."),
+]
+
+
+# 파이프의 뒤쪽이 앞 명령의 종료 코드를 가리는 자르기·거르기 명령(xr 기록의 가려진 실패 111건이 모두 이 모양).
+PIPE_TRUNCATE = {"head", "tail", "cut", "grep"}
+# 종료 코드가 의미를 가지는 앞쪽 명령. 출력만 내는 명령(ls, echo, cat 등)은 뺀다(post 경고가 다룬다).
+PIPE_EXIT_SIGNIFICANT = {"python", "python3", "pytest", "make", "run-long",
+                         "bash", "sh", "zsh", "npm", "uv", "cargo", "go", "node"}
+# timeout·ssh는 감싸는 래퍼라 뺀다. 원격·시간 제한 명령의 종료 코드 확인은 안쪽 명령 기준으로 따로 본다.
+PIPEFAIL = re.compile(r"pipefail|PIPESTATUS|pipestatus")
+PIPE_SPLIT = re.compile(r"(?<!\|)\|(?!\|)")
+CHAIN_SPLIT = re.compile(r"&&|\|\||;|\n")
+
+
+def first_word(stage):
+    tokens = ENV_PREFIX.sub("", stage.strip()).split()
+    if not tokens:
+        return ""
+    return tokens[0].lstrip("(").rsplit("/", 1)[-1]
+
+
+def masks_exit_code(bare):
+    """명령 줄에 종료 코드를 가리는 파이프가 있는가(따옴표 안은 이미 지워진 상태)."""
+    if PIPEFAIL.search(bare):
+        return None
+    for chunk in CHAIN_SPLIT.split(bare):
+        stages = PIPE_SPLIT.split(chunk)
+        for left, right in zip(stages, stages[1:]):
+            left_word, right_word = first_word(left), first_word(right)
+            if right_word not in PIPE_TRUNCATE:
+                continue
+            if left_word in PIPE_EXIT_SIGNIFICANT or left_word.endswith(".sh"):
+                return f"{left_word} | {right_word}"
+    return None
+
+
+def deny(rule, message):
+    print(f"[agent-guards:{rule}] {message} 의도한 실행이면 명령 끝에 "
+          f"`# guard-ok:{rule} <이유>`를 붙여 다시 실행한다.", file=sys.stderr)
+    sys.exit(2)
+
+
+def main():
+    try:
+        payload = json.load(sys.stdin)
+    except ValueError:
+        return
+    command = (payload.get("tool_input") or {}).get("command")
+    if not isinstance(command, str) or not command.strip():
+        return
+    allowed = {match.group(1) for match in ALLOW.finditer(command)}
+
+    if "inplace" not in allowed and PY_CLOBBER.search(command):
+        deny("inplace", "같은 파일을 쓰기 모드로 연 뒤 읽으면 내용이 비워진다(장부 #15). "
+                        "먼저 읽어 변수에 담은 뒤 쓰거나 Edit 도구를 쓴다.")
+
+    # 따옴표 안의 글자는 명령이 아니므로 지우고, 단순 명령 단위로 나눠 본다.
+    bare = QUOTED.sub(" Q ", command)
+    if "pipemask" not in allowed:
+        found = masks_exit_code(bare)
+        if found:
+            deny("pipemask", f"`{found}`는 앞 명령의 종료 코드를 가린다(xr 가려진 실패 111건의 원인). "
+                             "앞에 `set -o pipefail;`을 붙이거나 `${PIPESTATUS[0]}`(bash) · `${pipestatus[1]}`(zsh)로 "
+                             "종료 코드를 따로 확인한다. head로 자르면 앞 명령이 141로 끝날 수 있음에 유의한다.")
+    for segment in SEGMENT_SPLIT.split(bare):
+        segment = ENV_PREFIX.sub("", segment.strip())
+        if not segment:
+            continue
+        if "inplace" not in allowed:
+            if SED_INPLACE.search(segment) or PERL_INPLACE.search(segment):
+                deny("inplace", "정규식 제자리 치환은 부분 일치·무일치를 알리지 않아 파일을 망가뜨린 적이 있다(장부 #15). "
+                                "Edit 도구로 바꾼다(여러 곳이면 replace_all).")
+        if "interactive" not in allowed:
+            for pattern, message in INTERACTIVE:
+                if pattern.search(segment):
+                    deny("interactive", message + " (장부 #17)")
+
+
+main()
+sys.exit(0)

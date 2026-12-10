@@ -1,0 +1,39 @@
+# agent-guards
+
+지적 장부(`~/session-tools/record-feedback`)에서 재발한 에이전트 실수를 글 규칙이 아니라 코드로 막는 가드 모음.
+전략과 패턴 분류는 "검증 게이트 도입 전략" 문서에 있다.
+
+## 들어 있는 가드
+
+| 장부 패턴 | 가드 | 위치 |
+|---|---|---|
+| #15 치환 편집으로 파일 훼손 | `sed -i`·`perl -i`·쓰기 모드로 연 파일을 다시 읽는 python 한 줄을 거부 | `hooks/deny-bash.py` 규칙 `inplace` |
+| #17 끝나지 않는 명령 | `select-*-session`(index 없음)·recipe 없는 `just -g`·`just --choose`·`xj tail`·`fzf`를 거부 | `hooks/deny-bash.py` 규칙 `interactive` |
+| #27 glob 불일치 | 에이전트 셸에서만 zsh `nomatch` 해제 | `~/.zshenv` (이 저장소 밖) |
+
+hook은 PreToolUse(Bash)에서 명령을 거부만 한다(종료 코드 2, 이유는 stderr). 입력은 바꾸지 않는다.
+의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다.
+
+## 작업 방식
+
+완료 여부는 `just check`의 종료 코드로만 판정한다.
+
+| recipe | 답하는 질문 |
+|---|---|
+| `just check` | 끝났는가: 소스 시험, 설치본이 소스와 같은지, 설치본 시험, `settings.json` 등록 |
+| `just status` | 지금 상태가 무엇인가: 소스·설치본 지문, 등록 여부, 장부 패턴 상태 |
+| `just doctor` | 시험할 환경이 준비됐는가 |
+| `just install` | 소스 시험을 통과하면 hook을 `~/.claude/hooks/`에 복사 |
+
+`settings.json` 등록은 한 번만 손으로 한다. `hooks.PreToolUse`에 다음 묶음을 넣는다.
+
+```json
+{ "matcher": "Bash", "hooks": [{ "type": "command", "command": "~/.claude/hooks/deny-bash.py", "timeout": 5 }] }
+```
+
+## 규칙을 더할 때
+
+1. 장부의 발생 기록에서 실패한 명령을 `tests/test_deny_bash.py`의 `DENY`에, 평소 쓰는 비슷한 명령을 `ALLOW`에 넣는다.
+2. `hooks/deny-bash.py`에 규칙을 넣고 `just install`, `just check`.
+3. 대화형 세션에서 막혀야 할 명령을 실제로 한 번 실행해 본다. 헤드리스 시험만으로 닫지 않는다.
+4. `record-feedback resolve <패턴> --layer hook --ref <위치>`.
