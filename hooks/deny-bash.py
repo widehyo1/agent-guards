@@ -9,8 +9,11 @@ hook은 최상위 명령 문자열만 본다. 스크립트 파일 안에서 부�
   interactive  #17  스스로 끝나지 않는 대화형 명령(선택기 TUI, 끝나지 않는 tail)
   pipemask     -    종료 코드가 의미 있는 명령(python·pytest·make·run-long 등)의 출력을 head·tail·cut·grep에 넘기되
                     pipefail을 쓰지 않은 파이프. 앞 명령의 실패가 성공으로 기록된다(xr 가려진 실패)
+  merge        #31  PR·MR 병합(`glab mr merge`·`gh pr merge`와 병합 API 호출). 병합은 사람이 한다.
+                    이 규칙에는 우회 주석이 없다
 
 의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. 이유가 없으면 통과하지 않는다.
+`merge`는 예외다. 주석을 붙여도 통과하지 않는다.
 """
 import json
 import re
@@ -39,6 +42,18 @@ INTERACTIVE = [
     (re.compile(r"^(?:\S*/)?fzf(?!.*\s(?:-f|--filter|--version|--help)[\s=]|.*\s(?:-f|--filter|--version|--help)$)(?:\s|$)"),
      "fzf는 사람의 선택을 기다린다. 비대화형으로 거르려면 `fzf --filter <질의>`를 쓴다."),
 ]
+
+
+# PR·MR 병합(#31). 전역 옵션(-R 등)이 사이에 있어도 잡는다. `glab mr accept`는 merge의 별칭이다.
+MERGE_CLI = re.compile(
+    r"^(?:\S*/)?(?:glab\s+(?:\S+\s+)*?mr\s+(?:merge|accept)|gh\s+(?:\S+\s+)*?pr\s+merge)(?:\s|$)")
+# 병합 API: GitLab `PUT .../merge_requests/<n>/merge`, GitHub `PUT .../pulls/<n>/merge`.
+# 주소는 따옴표 안에 올 수 있어 원래 명령에서 찾고, 호출 도구는 따옴표를 지운 명령에서 찾는다.
+MERGE_API_TOOL = re.compile(r"^(?:\S*/)?(?:glab|gh|curl|wget|http|https)(?:\s|$)")
+MERGE_API_PATH = re.compile(r"(?:merge_requests|pulls)/\d+/merge(?![\w-])")
+MERGE_MESSAGE = ("PR·MR 병합은 에이전트가 실행하지 않는다(장부 #31: 다른 담당의 저장소 MR을 권한 없이 병합). "
+                 "브랜치를 맞추고 MR을 준비하는 데까지만 하고, 병합할 준비가 됐다고 링크와 함께 보고한다. "
+                 "병합은 사람이 한다. 이 규칙은 우회 주석(guard-ok)으로 통과하지 않는다.")
 
 
 # 파이프의 뒤쪽이 앞 명령의 종료 코드를 가리는 자르기·거르기 명령(xr 기록의 가려진 실패 111건이 모두 이 모양).
@@ -80,6 +95,12 @@ def deny(rule, message):
     sys.exit(2)
 
 
+def refuse(rule, message):
+    """우회 주석이 없는 거부."""
+    print(f"[agent-guards:{rule}] {message}", file=sys.stderr)
+    sys.exit(2)
+
+
 def main():
     try:
         payload = json.load(sys.stdin)
@@ -102,10 +123,13 @@ def main():
             deny("pipemask", f"`{found}`는 앞 명령의 종료 코드를 가린다(xr 가려진 실패 111건의 원인). "
                              "앞에 `set -o pipefail;`을 붙이거나 `${PIPESTATUS[0]}`(bash) · `${pipestatus[1]}`(zsh)로 "
                              "종료 코드를 따로 확인한다. head로 자르면 앞 명령이 141로 끝날 수 있음에 유의한다.")
+    api_merge = MERGE_API_PATH.search(command)
     for segment in SEGMENT_SPLIT.split(bare):
         segment = ENV_PREFIX.sub("", segment.strip())
         if not segment:
             continue
+        if MERGE_CLI.search(segment) or (api_merge and MERGE_API_TOOL.search(segment)):
+            refuse("merge", MERGE_MESSAGE)
         if "inplace" not in allowed:
             if SED_INPLACE.search(segment) or PERL_INPLACE.search(segment):
                 deny("inplace", "정규식 제자리 치환은 부분 일치·무일치를 알리지 않아 파일을 망가뜨린 적이 있다(장부 #15). "

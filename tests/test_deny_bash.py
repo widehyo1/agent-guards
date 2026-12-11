@@ -43,6 +43,22 @@ DENY = [
     ("interactive", "xj shell"),
     ("interactive", "ls | fzf"),
     ("interactive", "fzf --height 40%"),
+    # merge: PR·MR 병합은 에이전트가 하지 않는다(장부: 다른 담당의 저장소 MR을 확인 없이 병합)
+    ("merge", "glab mr merge 432 -R moe/nia-collect-server --yes"),
+    ("merge", "cd repo && glab api x 2>/dev/null; glab mr merge 432 --yes 2>&1"),
+    ("merge", "glab mr accept 5"),
+    ("merge", "glab -R group/repo mr merge 7 --squash"),
+    ("merge", "/opt/homebrew/bin/glab mr merge 7"),
+    ("merge", "gh pr merge 12 --squash"),
+    ("merge", "gh pr merge --auto 12"),
+    ("merge", "gh -R owner/repo pr merge 12"),
+    ("merge", "glab api -X PUT projects/1/merge_requests/5/merge"),
+    ("merge", "glab api --method PUT 'projects/moe%2Frepo/merge_requests/5/merge'"),
+    ("merge", "gh api -X PUT repos/o/r/pulls/5/merge"),
+    ("merge", "curl -X PUT -H 'PRIVATE-TOKEN: x' 'https://git.example/api/v4/projects/1/merge_requests/5/merge'"),
+    # 우회 주석으로도 통과하지 않는다. 병합은 사람이 한다
+    ("merge", "glab mr merge 432 --yes # guard-ok:merge 사용자가 병합하라고 했다"),
+    ("merge", "gh pr merge 12 # guard-ok:merge 사용자 요청"),
 ]
 
 ALLOW = [
@@ -93,6 +109,23 @@ ALLOW = [
     "python3 -c 'print(1)' | wc -l",
     "pytest -q | tail -3 # guard-ok:pipemask 로그 끝 20줄만 보면 된다, 종료 코드는 별도 확인",
     "echo 'pytest -q | tail -3'",
+    # merge 통과: 조회·생성·댓글·닫기와 로컬 git merge, 글자로만 나오는 경우
+    "glab mr view 432 -R moe/nia-collect-server",
+    "glab mr list --search merge",
+    "glab mr create --source-branch feat/x --target-branch develop --title 't' --yes",
+    "glab mr note 425 -m 'merge는 담당자가 한다'",
+    "glab mr close 425",
+    "glab mr update 432 --title 'merge 전 확인'",
+    "glab api projects/1/merge_requests/5",
+    "glab api 'projects/1/merge_requests/5/changes'",
+    "gh pr view 3",
+    "gh pr create --title 'merge queue'",
+    "gh pr list --search merge",
+    "git merge --no-edit origin/develop",
+    "git log --merges --oneline",
+    "echo 'glab mr merge 432'",
+    "git commit -m \"glab mr merge 를 막는 hook 추가\"",
+    "grep -rn 'gh pr merge' docs",
     "",
 ]
 
