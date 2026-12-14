@@ -59,6 +59,16 @@ DENY = [
     # 우회 주석으로도 통과하지 않는다. 병합은 사람이 한다
     ("merge", "glab mr merge 432 --yes # guard-ok:merge 사용자가 병합하라고 했다"),
     ("merge", "gh pr merge 12 # guard-ok:merge 사용자 요청"),
+    # #17·#33 DB CLI 대화형 실행 및 타임아웃 미보장
+    ("interactive", "psql -U postgres -d mydb"),
+    ("interactive", "source /Users/widehyo/env/rc.nia-dev-refine-pg && psql -X"),
+    ("interactive", "psql -X -U postgres | gzip > out.gz"),
+    ("interactive", "docker exec -i nia-ocr-local-postgres psql -X -U nia_local -d refine_sample"),
+    ("dbtimeout", "psql -U postgres -d mydb -c 'SELECT 1'"),
+    ("dbtimeout", "docker exec -i nia-ocr-local-postgres psql -X -U nia_local -d refine_sample -c 'SELECT 1'"),
+    ("dbtimeout", "source /Users/widehyo/env/rc.nia-dev-refine-pg && psql -X -c \"SET statement_timeout = '0'; SELECT 1\""),
+    ("dbtimeout", "PGOPTIONS='' source /Users/widehyo/env/rc.nia-dev-refine-pg && psql -X -c 'SELECT 1'"),
+    ("dbtimeout", "PGOPTIONS='-c idle_in_transaction_session_timeout=0' psql -U postgres -c 'SELECT 1'"),
 ]
 
 ALLOW = [
@@ -126,6 +136,18 @@ ALLOW = [
     "echo 'glab mr merge 432'",
     "git commit -m \"glab mr merge 를 막는 hook 추가\"",
     "grep -rn 'gh pr merge' docs",
+    # #33 DB CLI 통과: 정보 옵션, rc.*-pg 사용, 타임아웃 명시, 파이프/heredoc 입력, 단순 문자열
+    "psql --version",
+    "psql --help",
+    "source /Users/widehyo/env/rc.nia-dev-refine-pg && psql -X -v ON_ERROR_STOP=1 -c 'SELECT 1'",
+    ". /Users/widehyo/env/rc.nia-dev-pg && psql -X -f scripts/sql/check.sql",
+    "PGOPTIONS='-c statement_timeout=30s -c idle_in_transaction_session_timeout=30s' psql -U postgres -d mydb -c 'SELECT 1'",
+    "docker exec -i nia-ocr-local-postgres psql -X -U nia_local -d refine_sample -c \"SET statement_timeout='30s'; SELECT 1\"",
+    "cat query.sql | PGOPTIONS='-c statement_timeout=60s' psql -X -U postgres",
+    "psql -X -q <<'SQL' | gzip -1 > out.gz\nSET statement_timeout = '60s';\nSELECT 1;\nSQL",
+    "psql -U postgres -d mydb -c 'VACUUM FULL' # guard-ok:dbtimeout 의도적 장기 유지보수 작업",
+    "echo 'psql -U postgres'",
+    "which psql",
     "",
 ]
 

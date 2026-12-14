@@ -11,6 +11,7 @@ hook은 최상위 명령 문자열만 본다. 스크립트 파일 안에서 부�
                     pipefail을 쓰지 않은 파이프. 앞 명령의 실패가 성공으로 기록된다(xr 가려진 실패)
   merge        #31  PR·MR 병합(`glab mr merge`·`gh pr merge`와 병합 API 호출). 병합은 사람이 한다.
                     이 규칙에는 우회 주석이 없다
+  dbtimeout    #33  타임아웃이 보장되지 않는 `psql` 실행(세션 타임아웃 미지정 또는 0으로 비활성화)
 
 의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. 이유가 없으면 통과하지 않는다.
 `merge`는 예외다. 주석을 붙여도 통과하지 않는다.
@@ -54,6 +55,22 @@ MERGE_API_PATH = re.compile(r"(?:merge_requests|pulls)/\d+/merge(?![\w-])")
 MERGE_MESSAGE = ("PR·MR 병합은 에이전트가 실행하지 않는다(장부 #31: 다른 담당의 저장소 MR을 권한 없이 병합). "
                  "브랜치를 맞추고 MR을 준비하는 데까지만 하고, 병합할 준비가 됐다고 링크와 함께 보고한다. "
                  "병합은 사람이 한다. 이 규칙은 우회 주석(guard-ok)으로 통과하지 않는다.")
+
+ENV_PREFIX_BARE = re.compile(r"^(?:\w+=(?:\s*Q\s+|\S*\s+))+")
+# DB CLI(#17 대화형, #33 타임아웃 미보장). 직접 호출 및 docker [compose] exec 래퍼를 잡는다.
+PSQL_EXEC = re.compile(
+    r"^(?:\S*/)?psql(?:\s|$)"
+    r"|^(?:\S*/)?docker\s+(?:compose\s+(?:(?:-f|--file|-p|--project-name)\s+\S+\s+)*)?exec\s+.*?\bpsql(?:\s|$)"
+)
+PSQL_INFO_ONLY = re.compile(r"(?:^|\s)(?:-V|--version|--help|-\?)(?:\s|$)")
+PSQL_NON_INTERACTIVE = re.compile(r"(?:^|\s)(?:-[a-zA-Z]*[cfFl]|--command|--file|--list)(?:[\s=]|$)|<")
+PSQL_TIMEOUT_DISABLED = re.compile(
+    r"\b(?:statement_timeout|idle_in_transaction_session_timeout)\s*=\s*['\"]?0(?:ms|s|min|h|d)?['\"]?(?:\s|;|\"|'|$)",
+    re.IGNORECASE,
+)
+PGOPTIONS_EMPTY = re.compile(r"\bPGOPTIONS\s*=\s*(?:''|\"\"|(?:\s|$))")
+HAS_RC_PG = re.compile(r"(?:^|[;&\n\s])(?:source|\.)\s+\S*/env/rc\.[^\s;&|]+-pg(?:\s|$)")
+HAS_STMT_TIMEOUT = re.compile(r"\bstatement_timeout\s*=", re.IGNORECASE)
 
 
 # 파이프의 뒤쪽이 앞 명령의 종료 코드를 가리는 자르기·거르기 명령(xr 기록의 가려진 실패 111건이 모두 이 모양).
@@ -138,6 +155,27 @@ def main():
             for pattern, message in INTERACTIVE:
                 if pattern.search(segment):
                     deny("interactive", message + " (장부 #17)")
+    # psql 검사: 파이프 입력 여부(오른쪽 stage인지)를 보존하기 위해 chunk 단위로 본다.
+    for chunk in CHAIN_SPLIT.split(bare):
+        stages = PIPE_SPLIT.split(chunk)
+        for idx, raw_stage in enumerate(stages):
+            stage = ENV_PREFIX_BARE.sub("", raw_stage.strip())
+            if not stage or not PSQL_EXEC.search(stage):
+                continue
+            if PSQL_INFO_ONLY.search(stage):
+                continue
+            has_pipe_stdin = idx > 0
+            if "interactive" not in allowed and not has_pipe_stdin and not PSQL_NON_INTERACTIVE.search(stage):
+                deny("interactive", "`psql`을 `-c`/`-f`/입력 리다이렉션 없이 실행하면 대화형 대기 상태로 "
+                                    "DB 연결이 종료되지 않는다(장부 #17·#33). `-c`, `-f` 또는 heredoc을 사용한다.")
+            if "dbtimeout" not in allowed:
+                if PSQL_TIMEOUT_DISABLED.search(command) or PGOPTIONS_EMPTY.search(command):
+                    deny("dbtimeout", "DB 세션 타임아웃(`statement_timeout`·`idle_in_transaction_session_timeout`)을 "
+                                      "0이나 빈 `PGOPTIONS`로 끄면 작업 취소·장애 뒤에도 연결이 종료되지 않는다(장부 #33).")
+                if not HAS_STMT_TIMEOUT.search(command) and not HAS_RC_PG.search(command):
+                    deny("dbtimeout", "`psql` 실행 시 세션 타임아웃이 보장되지 않는다(장부 #33). "
+                                      "`PGOPTIONS=\"-c statement_timeout=60s -c idle_in_transaction_session_timeout=30s\"` "
+                                      "또는 SQL 내 `SET statement_timeout`을 지정하거나 기본 타임아웃이 설정된 `rc.*-pg`를 사용한다.")
 
 
 main()

@@ -8,7 +8,8 @@
 | 장부 패턴 | 가드 | 위치 |
 |---|---|---|
 | #15 치환 편집으로 파일 훼손 | `sed -i`·`perl -i`·쓰기 모드로 연 파일을 다시 읽는 python 한 줄을 거부 | `hooks/deny-bash.py` 규칙 `inplace` |
-| #17 끝나지 않는 명령 | `select-*-session`(index 없음)·recipe 없는 `just -g`·`just --choose`·`xj tail`·`fzf`를 거부 | `hooks/deny-bash.py` 규칙 `interactive` |
+| #17 끝나지 않는 명령 | `select-*-session`(index 없음)·recipe 없는 `just -g`·`just --choose`·`xj tail`·`fzf`·대화형 `psql`을 거부 | `hooks/deny-bash.py` 규칙 `interactive` |
+| #33 종료·타임아웃 미보장 DB 연결 | 세션 타임아웃이 보장되지 않거나(`rc.*-pg`·`statement_timeout` 없음) 0으로 끈 `psql` 실행을 거부 | `hooks/deny-bash.py` 규칙 `dbtimeout` |
 | #1 proxy-check, #9 확인 없는 보고 | Stop: 턴에서 확인·반영 주장을 했는데 Bash 호출이 없으면 경고(차단 안 함) | `hooks/stop-verify-claim.py` (경고 전용, 등록은 settings.json Stop) |
 | #31 PR·MR 무단 병합 | `glab mr merge`·`glab mr accept`·`gh pr merge`와 병합 API 호출(`.../merge_requests/<n>/merge`, `.../pulls/<n>/merge`)을 거부. 우회 주석이 통하지 않는다 | `hooks/deny-bash.py` 규칙 `merge` |
 | #27 glob 불일치 | 에이전트 셸에서만 zsh `nomatch` 해제 | `~/.zshenv` (이 저장소 밖) |
