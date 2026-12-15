@@ -20,6 +20,8 @@ hook은 PreToolUse(Bash)에서 명령을 거부만 한다(종료 코드 2, 이�
 
 Codex CLI에는 `just codex-install`로 설치한다. `$CODEX_HOME`(기본 `~/.codex`)의 `hooks/deny-bash.py`에 복사하고 `hooks.json`에 Bash PreToolUse를 추가한다. 기존 hook은 보존하고 설정 변경 전 백업을 남긴다. `just codex-test`는 소스와 격리 설치를, `just codex-check`는 설치본과 등록을 시험한다. 설치 후 Codex의 `/hooks`에서 새 hook을 검토하고 신뢰 승인해야 실행된다. 에이전트 실행 환경에 따라 hook 자체의 파일 접근도 제한될 수 있다.
 Stop 가드는 마지막 응답에만 적용되며, 이미 표시된 중간 진행 메시지나 스트리밍 출력을 회수하지 못한다. 한자는 한국어·중국어와 공유하므로 판정하지 않는다. 일본어 인용이나 일본어 작성 요청도 가나가 있으면 차단된다. `last_assistant_message`가 없는 환경에서는 검사할 수 없다.
+
+일본어 Stop 가드는 기본적으로 `~/gitclone/nihongo`와 하위 디렉터리를 제외한다. `JAPANESE_GUARD_EXEMPT_DIRS`에 OS 경로 구분자(`:` 등)로 나눈 절대 경로를 지정하면 기본 목록을 대체하며, 빈 값은 예외를 없앤다. 훅 입력의 `cwd` 기준이며, 심볼릭 링크를 해석해 경로 경계까지 비교한다. `cwd`가 없거나 상대 경로면 예외 없이 검사한다.
 의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. `merge` 규칙은 예외로, 주석을 붙여도 거부한다(병합은 사람이 한다).
 
 ## 작업 방식
