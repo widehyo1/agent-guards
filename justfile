@@ -33,7 +33,7 @@ status:
     if /usr/bin/python3 -I tests/registered.py '{{settings}}' '{{hook_dst}}' >/dev/null 2>&1; then echo "settings.json 등록:  됨"; else echo "settings.json 등록:  안 됨"; fi
     echo "git 미커밋 변경:     $(git status --porcelain | wc -l | tr -d ' ')개 파일"
     echo "장부 패턴 상태:"
-    for id in 15 17 31 33; do '{{feedback}}' show "$id" 2>/dev/null | head -1 | sed 's/^/  /' || echo "  #$id 조회 실패"; done
+    for id in 15 17 31 33 35; do '{{feedback}}' show "$id" 2>/dev/null | head -1 | sed 's/^/  /' || echo "  #$id 조회 실패"; done
 
 # 시험할 환경이 준비됐는가: 빠진 준비물을 나열한다. 종료 코드 1 = 준비 안 됨
 doctor:

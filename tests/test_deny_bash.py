@@ -28,6 +28,8 @@ DENY = [
     # #17 대화형
     ("interactive", "select-claude-session"),
     ("interactive", "cd ~ && select-codex-session"),
+    ("interactive", "select-agy-session"),
+    ("interactive", "select-agy-session replay /tmp/x.jsonl"),
     ("interactive", "just -g"),
     ("interactive", "just -g 2>&1"),
     # pipemask: 종료 코드가 의미 있는 앞 명령을 자르기 명령에 넘김(xr 가려진 실패)
@@ -69,6 +71,10 @@ DENY = [
     ("dbtimeout", "source /Users/widehyo/env/rc.nia-dev-refine-pg && psql -X -c \"SET statement_timeout = '0'; SELECT 1\""),
     ("dbtimeout", "PGOPTIONS='' source /Users/widehyo/env/rc.nia-dev-refine-pg && psql -X -c 'SELECT 1'"),
     ("dbtimeout", "PGOPTIONS='-c idle_in_transaction_session_timeout=0' psql -U postgres -c 'SELECT 1'"),
+    # #35 세션 원문 JSONL 직접 스캔 차단
+    ("sessraw", "rg -n '계측|timing|로그' /Users/widehyo/.gemini/antigravity-cli/brain/f3541620-38e3-49d1-82f7-6d3687530466/.system_generated/logs/transcript.jsonl | tail -n 80"),
+    ("sessraw", "grep -n 'error' ~/.claude/projects/-Users-widehyo-repo/abc123.jsonl"),
+    ("sessraw", "jq -r '.type' ~/.codex/sessions/2026/12/15/rollout-abc.jsonl"),
 ]
 
 ALLOW = [
@@ -88,6 +94,8 @@ ALLOW = [
     "sed -i '' 's/a/b/' f.txt # guard-ok:inplace 생성물 200개 일괄 치환, 결과는 git diff로 확인",
     "select-claude-session index",
     "select-codex-session index && sqlite3 ~/codex-session-info.sqlite3 'select 1'",
+    "select-agy-session index",
+    "select-agy-session --help",
     "just -g artifact share a.md",
     "just -g --list --list-submodules",
     "just --list",
@@ -148,6 +156,11 @@ ALLOW = [
     "psql -U postgres -d mydb -c 'VACUUM FULL' # guard-ok:dbtimeout 의도적 장기 유지보수 작업",
     "echo 'psql -U postgres'",
     "which psql",
+    # #35 세션 조회 통과: just -g sess 사용, 일반 워크스페이스 jsonl 검색, 단순 문자열, 우회 주석
+    "SESS_NO_INDEX=1 just -g sess msgs f3541620 agy",
+    "rg -n 'timing' data/samples/body-images.jsonl",
+    "echo 'rg foo ~/.gemini/antigravity-cli/brain/abc/.system_generated/logs/transcript.jsonl'",
+    "rg -n 'read_file' ~/.gemini/antigravity-cli/brain/abc/.system_generated/logs/transcript.jsonl # guard-ok:sessraw 비-셸 도구 호출 원문 확인",
     "",
 ]
 

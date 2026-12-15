@@ -12,6 +12,7 @@ hook은 최상위 명령 문자열만 본다. 스크립트 파일 안에서 부�
   merge        #31  PR·MR 병합(`glab mr merge`·`gh pr merge`와 병합 API 호출). 병합은 사람이 한다.
                     이 규칙에는 우회 주석이 없다
   dbtimeout    #33  타임아웃이 보장되지 않는 `psql` 실행(세션 타임아웃 미지정 또는 0으로 비활성화)
+  sessraw      #35  세션 원문 JSONL(transcript.jsonl 등)을 `just -g sess` 대신 rg/grep/cat 등으로 직접 스캔
 
 의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. 이유가 없으면 통과하지 않는다.
 `merge`는 예외다. 주석을 붙여도 통과하지 않는다.
@@ -32,7 +33,7 @@ PERL_INPLACE = re.compile(r"(?:^|\s)(?:\S*/)?perl\s(?:.*\s)?-[0aclnpsw]*i\S*(?:\
 PY_CLOBBER = re.compile(r"open\(\s*([\w.\[\]]+)\s*,\s*[\"']w[\"']\s*\)\.write\([^\n]*open\(\s*\1\s*[,)]")
 
 INTERACTIVE = [
-    (re.compile(r"^(?:\S*/)?select-(?:claude|codex)-session(?!\s+index\b)(?:\s|$)"),
+    (re.compile(r"^(?:\S*/)?select-(?:claude|codex|agy)-session(?!\s+(?:index|--help|-h|--version|-V)\b)(?:\s|$)"),
      "select-*-session은 index 하위 명령 없이 실행하면 TUI가 열린다. `index`를 붙인다."),
     (re.compile(r"^(?:\S*/)?just\s+(?:-g|--global-justfile)\s*(?:\d?>.*)?$"),
      "recipe 없는 `just -g`는 fzf 선택기를 연다. `just -g <묶음> <recipe>`로 지정한다."),
@@ -71,6 +72,14 @@ PSQL_TIMEOUT_DISABLED = re.compile(
 PGOPTIONS_EMPTY = re.compile(r"\bPGOPTIONS\s*=\s*(?:''|\"\"|(?:\s|$))")
 HAS_RC_PG = re.compile(r"(?:^|[;&\n\s])(?:source|\.)\s+\S*/env/rc\.[^\s;&|]+-pg(?:\s|$)")
 HAS_STMT_TIMEOUT = re.compile(r"\bstatement_timeout\s*=", re.IGNORECASE)
+
+# 세션 원문 JSONL 직접 스캔 차단(#35): 메타DB(just -g sess)로 조회 가능한 원문 transcript를 rg/grep/cat 등으로 훑는 명령을 막는다.
+RAW_SCAN_TOOLS = {"rg", "grep", "egrep", "fgrep", "cat", "head", "tail", "jq", "sed", "awk"}
+SESSION_RAW_JSONL = re.compile(
+    r"(?:\.gemini/antigravity-cli/brain/[^\s'\"`]+/transcript(?:_full)?\.jsonl"
+    r"|\.claude/projects/[^\s'\"`]+\.jsonl"
+    r"|\.codex/sessions/[^\s'\"`]+\.jsonl)"
+)
 
 
 # 파이프의 뒤쪽이 앞 명령의 종료 코드를 가리는 자르기·거르기 명령(xr 기록의 가려진 실패 111건이 모두 이 모양).
@@ -141,12 +150,17 @@ def main():
                              "앞에 `set -o pipefail;`을 붙이거나 `${PIPESTATUS[0]}`(bash) · `${pipestatus[1]}`(zsh)로 "
                              "종료 코드를 따로 확인한다. head로 자르면 앞 명령이 141로 끝날 수 있음에 유의한다.")
     api_merge = MERGE_API_PATH.search(command)
+    raw_session_jsonl = SESSION_RAW_JSONL.search(command)
     for segment in SEGMENT_SPLIT.split(bare):
         segment = ENV_PREFIX.sub("", segment.strip())
         if not segment:
             continue
         if MERGE_CLI.search(segment) or (api_merge and MERGE_API_TOOL.search(segment)):
             refuse("merge", MERGE_MESSAGE)
+        if "sessraw" not in allowed and raw_session_jsonl and first_word(segment) in RAW_SCAN_TOOLS:
+            deny("sessraw", "세션 원문 JSONL을 rg/grep/cat 등으로 직접 스캔하지 않는다. "
+                            "`select-<agent>-session index` 후 `SESS_NO_INDEX=1 just -g sess <find|msgs|execs|call|sql> ... <claude|codex|agy>`로 "
+                            "메타DB를 조회한다(비-셸 도구 호출 등 색인 밖 항목이 필요할 때만 우회).")
         if "inplace" not in allowed:
             if SED_INPLACE.search(segment) or PERL_INPLACE.search(segment):
                 deny("inplace", "정규식 제자리 치환은 부분 일치·무일치를 알리지 않아 파일을 망가뜨린 적이 있다(장부 #15). "
