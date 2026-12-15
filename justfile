@@ -53,3 +53,24 @@ install:
     /usr/bin/python3 -I tests/test_deny_bash.py
     install -m 755 '{{hook_src}}' '{{hook_dst}}'
     @echo "설치: {{hook_dst}}"
+
+# Codex에 독립된 guard를 설치하고 기존 hooks.json에 등록한다.
+codex-install:
+    /usr/bin/python3 -I tests/test_deny_bash.py
+    /usr/bin/python3 -I tests/test_codex_install.py
+    /usr/bin/python3 -I scripts/codex_install.py
+
+codex-test:
+    /usr/bin/python3 -I tests/test_deny_bash.py
+    /usr/bin/python3 -I tests/test_codex_install.py
+
+# 설치본과 등록 상태를 검사한다. 신뢰 승인은 /hooks에서 별도로 확인한다.
+codex-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    codex_home="${CODEX_HOME:-$HOME/.codex}"
+    dst="${GUARD_HOOK_DST:-$codex_home/hooks/deny-bash.py}"
+    cmp '{{hook_src}}' "$dst"
+    test -x "$dst"
+    GUARD_HOOK="$dst" /usr/bin/python3 -I tests/test_deny_bash.py
+    /usr/bin/python3 -I scripts/codex_check.py "$codex_home/hooks.json" "$dst"

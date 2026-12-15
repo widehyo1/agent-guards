@@ -16,6 +16,8 @@
 | #27 glob 불일치 | 에이전트 셸에서만 zsh `nomatch` 해제 | `~/.zshenv` (이 저장소 밖) |
 
 hook은 PreToolUse(Bash)에서 명령을 거부만 한다(종료 코드 2, 이유는 stderr). 입력은 바꾸지 않는다.
+
+Codex CLI에는 `just codex-install`로 설치한다. `$CODEX_HOME`(기본 `~/.codex`)의 `hooks/deny-bash.py`에 복사하고 `hooks.json`에 Bash PreToolUse를 추가한다. 기존 hook은 보존하고 설정 변경 전 백업을 남긴다. `just codex-test`는 소스와 격리 설치를, `just codex-check`는 설치본과 등록을 시험한다. 설치 후 Codex의 `/hooks`에서 새 hook을 검토하고 신뢰 승인해야 실행된다. 에이전트 실행 환경에 따라 hook 자체의 파일 접근도 제한될 수 있다.
 의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. `merge` 규칙은 예외로, 주석을 붙여도 거부한다(병합은 사람이 한다).
 
 ## 작업 방식
