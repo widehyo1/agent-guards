@@ -13,11 +13,13 @@
 | #35 세션 원문 JSONL 직접 스캔 | `just -g sess` 대신 세션 원문 JSONL(`transcript.jsonl` 등)을 `rg`·`grep`·`cat`·`jq` 등으로 직접 스캔하는 명령을 거부 | `hooks/deny-bash.py` 규칙 `sessraw` |
 | #1 proxy-check, #9 확인 없는 보고 | Stop: 턴에서 확인·반영 주장을 했는데 Bash 호출이 없으면 경고(차단 안 함) | `hooks/stop-verify-claim.py` (경고 전용, 등록은 settings.json Stop) |
 | #31 PR·MR 무단 병합 | `glab mr merge`·`glab mr accept`·`gh pr merge`와 병합 API 호출(`.../merge_requests/<n>/merge`, `.../pulls/<n>/merge`)을 거부. 우회 주석이 통하지 않는다 | `hooks/deny-bash.py` 규칙 `merge` |
+| #12 일본어 혼입 | Codex Stop: 마지막 응답의 히라가나·가타카나(반각·확장 포함)를 감지하면 재작성을 요청 | `hooks/stop-japanese.py` |
 | #27 glob 불일치 | 에이전트 셸에서만 zsh `nomatch` 해제 | `~/.zshenv` (이 저장소 밖) |
 
 hook은 PreToolUse(Bash)에서 명령을 거부만 한다(종료 코드 2, 이유는 stderr). 입력은 바꾸지 않는다.
 
 Codex CLI에는 `just codex-install`로 설치한다. `$CODEX_HOME`(기본 `~/.codex`)의 `hooks/deny-bash.py`에 복사하고 `hooks.json`에 Bash PreToolUse를 추가한다. 기존 hook은 보존하고 설정 변경 전 백업을 남긴다. `just codex-test`는 소스와 격리 설치를, `just codex-check`는 설치본과 등록을 시험한다. 설치 후 Codex의 `/hooks`에서 새 hook을 검토하고 신뢰 승인해야 실행된다. 에이전트 실행 환경에 따라 hook 자체의 파일 접근도 제한될 수 있다.
+Stop 가드는 마지막 응답에만 적용되며, 이미 표시된 중간 진행 메시지나 스트리밍 출력을 회수하지 못한다. 한자는 한국어·중국어와 공유하므로 판정하지 않는다. 일본어 인용이나 일본어 작성 요청도 가나가 있으면 차단된다. `last_assistant_message`가 없는 환경에서는 검사할 수 없다.
 의도한 실행이면 명령에 `# guard-ok:<규칙> <이유>` 주석을 붙인다. `merge` 규칙은 예외로, 주석을 붙여도 거부한다(병합은 사람이 한다).
 
 ## 작업 방식

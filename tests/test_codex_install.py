@@ -23,6 +23,8 @@ class CodexInstall(unittest.TestCase):
             self.assertEqual(installed["hooks"]["PreToolUse"][0], original["hooks"]["PreToolUse"][0])
             self.assertEqual(installed["description"], "keep")
             self.assertTrue((home / "hooks" / "deny-bash.py").is_file())
+            self.assertTrue((config.parent / "hooks" / "stop-japanese.py").is_file())
+            self.assertEqual(len(installed["hooks"]["Stop"]), 1)
             before = config.read_bytes()
             subprocess.run(cmd, env=env, check=True, capture_output=True)
             self.assertEqual(config.read_bytes(), before)

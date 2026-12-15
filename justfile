@@ -57,11 +57,13 @@ install:
 # Codex에 독립된 guard를 설치하고 기존 hooks.json에 등록한다.
 codex-install:
     /usr/bin/python3 -I tests/test_deny_bash.py
+    /usr/bin/python3 -I tests/test_stop_japanese.py
     /usr/bin/python3 -I tests/test_codex_install.py
     /usr/bin/python3 -I scripts/codex_install.py
 
 codex-test:
     /usr/bin/python3 -I tests/test_deny_bash.py
+    /usr/bin/python3 -I tests/test_stop_japanese.py
     /usr/bin/python3 -I tests/test_codex_install.py
 
 # 설치본과 등록 상태를 검사한다. 신뢰 승인은 /hooks에서 별도로 확인한다.
