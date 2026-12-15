@@ -30,6 +30,7 @@ DENY = [
     ("interactive", "cd ~ && select-codex-session"),
     ("interactive", "select-agy-session"),
     ("interactive", "select-agy-session replay /tmp/x.jsonl"),
+    ("interactive", "select-agy-session replay --help /tmp/x.jsonl"),
     ("interactive", "just -g"),
     ("interactive", "just -g 2>&1"),
     # pipemask: 종료 코드가 의미 있는 앞 명령을 자르기 명령에 넘김(xr 가려진 실패)
@@ -96,6 +97,8 @@ ALLOW = [
     "select-codex-session index && sqlite3 ~/codex-session-info.sqlite3 'select 1'",
     "select-agy-session index",
     "select-agy-session --help",
+    "select-agy-session replay --help",
+    "select-codex-session replay -h",
     "just -g artifact share a.md",
     "just -g --list --list-submodules",
     "just --list",

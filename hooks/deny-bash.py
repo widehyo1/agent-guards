@@ -33,8 +33,8 @@ PERL_INPLACE = re.compile(r"(?:^|\s)(?:\S*/)?perl\s(?:.*\s)?-[0aclnpsw]*i\S*(?:\
 PY_CLOBBER = re.compile(r"open\(\s*([\w.\[\]]+)\s*,\s*[\"']w[\"']\s*\)\.write\([^\n]*open\(\s*\1\s*[,)]")
 
 INTERACTIVE = [
-    (re.compile(r"^(?:\S*/)?select-(?:claude|codex|agy)-session(?!\s+(?:index|--help|-h|--version|-V)\b)(?:\s|$)"),
-     "select-*-session은 index 하위 명령 없이 실행하면 TUI가 열린다. `index`를 붙인다."),
+    (re.compile(r"^(?:\S*/)?select-(?:claude|codex|agy)-session(?!\s+(?:index|--help|-h|--version|-V)(?:\s|$)|\s+replay\s+(?:--help|-h|--version|-V)\s*$)(?:\s|$)"),
+     "select-*-session의 인자 없는 실행과 replay는 TUI다. 조회는 `index` 후 `just -g sess`를 쓴다."),
     (re.compile(r"^(?:\S*/)?just\s+(?:-g|--global-justfile)\s*(?:\d?>.*)?$"),
      "recipe 없는 `just -g`는 fzf 선택기를 연다. `just -g <묶음> <recipe>`로 지정한다."),
     (re.compile(r"^(?:\S*/)?just\s(?:.*\s)?--choose(?:\s|$)"),
