@@ -74,6 +74,7 @@ DENY = [
     ("dbtimeout", "PGOPTIONS='-c idle_in_transaction_session_timeout=0' psql -U postgres -c 'SELECT 1'"),
     # #35 세션 원문 JSONL 직접 스캔 차단
     ("sessraw", "rg -n '계측|timing|로그' /Users/widehyo/.gemini/antigravity-cli/brain/f3541620-38e3-49d1-82f7-6d3687530466/.system_generated/logs/transcript.jsonl | tail -n 80"),
+    ("sessraw", "cat ~/.gemini/gemini-app-takeout/brain/abc/.system_generated/logs/transcript_full.jsonl"),
     ("sessraw", "grep -n 'error' ~/.claude/projects/-Users-widehyo-repo/abc123.jsonl"),
     ("sessraw", "jq -r '.type' ~/.codex/sessions/2026/12/15/rollout-abc.jsonl"),
 ]
@@ -96,6 +97,8 @@ ALLOW = [
     "select-claude-session index",
     "select-codex-session index && sqlite3 ~/codex-session-info.sqlite3 'select 1'",
     "select-agy-session index",
+    "select-agy-session import-takeout",
+    "select-agy-session import-takeout --help",
     "select-agy-session --help",
     "select-agy-session replay --help",
     "select-codex-session replay -h",
@@ -161,6 +164,7 @@ ALLOW = [
     "which psql",
     # #35 세션 조회 통과: just -g sess 사용, 일반 워크스페이스 jsonl 검색, 단순 문자열, 우회 주석
     "SESS_NO_INDEX=1 just -g sess msgs f3541620 agy",
+    'SESS_NO_INDEX=1 just -g sess find "" gemini-app',
     "rg -n 'timing' data/samples/body-images.jsonl",
     "echo 'rg foo ~/.gemini/antigravity-cli/brain/abc/.system_generated/logs/transcript.jsonl'",
     "rg -n 'read_file' ~/.gemini/antigravity-cli/brain/abc/.system_generated/logs/transcript.jsonl # guard-ok:sessraw 비-셸 도구 호출 원문 확인",

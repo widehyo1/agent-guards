@@ -33,7 +33,7 @@ PERL_INPLACE = re.compile(r"(?:^|\s)(?:\S*/)?perl\s(?:.*\s)?-[0aclnpsw]*i\S*(?:\
 PY_CLOBBER = re.compile(r"open\(\s*([\w.\[\]]+)\s*,\s*[\"']w[\"']\s*\)\.write\([^\n]*open\(\s*\1\s*[,)]")
 
 INTERACTIVE = [
-    (re.compile(r"^(?:\S*/)?select-(?:claude|codex|agy)-session(?!\s+(?:index|--help|-h|--version|-V)(?:\s|$)|\s+replay\s+(?:--help|-h|--version|-V)\s*$)(?:\s|$)"),
+    (re.compile(r"^(?:\S*/)?select-(?:claude|codex|agy)-session(?!\s+(?:index|--help|-h|--version|-V)(?:\s|$)|\s+replay\s+(?:--help|-h|--version|-V)\s*$|\s+import-takeout(?:\s|$))(?:\s|$)"),
      "select-*-session의 인자 없는 실행과 replay는 TUI다. 조회는 `index` 후 `just -g sess`를 쓴다."),
     (re.compile(r"^(?:\S*/)?just\s+(?:-g|--global-justfile)\s*(?:\d?>.*)?$"),
      "recipe 없는 `just -g`는 fzf 선택기를 연다. `just -g <묶음> <recipe>`로 지정한다."),
@@ -76,7 +76,7 @@ HAS_STMT_TIMEOUT = re.compile(r"\bstatement_timeout\s*=", re.IGNORECASE)
 # 세션 원문 JSONL 직접 스캔 차단(#35): 메타DB(just -g sess)로 조회 가능한 원문 transcript를 rg/grep/cat 등으로 훑는 명령을 막는다.
 RAW_SCAN_TOOLS = {"rg", "grep", "egrep", "fgrep", "cat", "head", "tail", "jq", "sed", "awk"}
 SESSION_RAW_JSONL = re.compile(
-    r"(?:\.gemini/antigravity-cli/brain/[^\s'\"`]+/transcript(?:_full)?\.jsonl"
+    r"(?:\.gemini/(?:antigravity-cli|gemini-app-takeout)/brain/[^\s'\"`]+/transcript(?:_full)?\.jsonl"
     r"|\.claude/projects/[^\s'\"`]+\.jsonl"
     r"|\.codex/sessions/[^\s'\"`]+\.jsonl)"
 )
@@ -159,7 +159,7 @@ def main():
             refuse("merge", MERGE_MESSAGE)
         if "sessraw" not in allowed and raw_session_jsonl and first_word(segment) in RAW_SCAN_TOOLS:
             deny("sessraw", "세션 원문 JSONL을 rg/grep/cat 등으로 직접 스캔하지 않는다. "
-                            "`select-<agent>-session index` 후 `SESS_NO_INDEX=1 just -g sess <find|msgs|execs|call|sql> ... <claude|codex|agy>`로 "
+                            "색인 갱신 후 `SESS_NO_INDEX=1 just -g sess <find|msgs|execs|call|sql> ... <claude|codex|agy|gemini-app>`로 "
                             "메타DB를 조회한다(비-셸 도구 호출 등 색인 밖 항목이 필요할 때만 우회).")
         if "inplace" not in allowed:
             if SED_INPLACE.search(segment) or PERL_INPLACE.search(segment):
